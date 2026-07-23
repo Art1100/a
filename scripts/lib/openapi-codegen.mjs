@@ -76,6 +76,24 @@ export function readPremiumRpcPaths() {
   return [...block[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
 }
 
+export function readBillingVerificationCodes() {
+  const entitlementSrc = readFileSync(resolve(root, 'server/_shared/entitlement-check.ts'), 'utf8');
+  const statusBlock = entitlementSrc.match(/export type BillingVerificationStatus\s*=\s*([\s\S]*?);/);
+  if (!statusBlock) throw new Error('could not locate BillingVerificationStatus in server/_shared/entitlement-check.ts');
+  const statusCodes = [...statusBlock[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  if (statusCodes.length === 0) throw new Error('BillingVerificationStatus parsed as empty — refusing to run');
+  if (!entitlementSrc.includes("code: 'entitlement_verification_unavailable'")) {
+    throw new Error('could not locate entitlement_verification_unavailable in server/_shared/entitlement-check.ts');
+  }
+
+  const usageSrc = readFileSync(resolve(root, 'server/_shared/usage.ts'), 'utf8');
+  if (!usageSrc.includes("'billing_verification_503'")) {
+    throw new Error('billing_verification_503 usage reason is missing — refusing to run');
+  }
+
+  return [...statusCodes, 'entitlement_verification_unavailable'];
+}
+
 // ── Public 403 gates ─────────────────────────────────────────────────────────
 // Public RPCs (security: []) that nonetheless document a 403 the handler throws.
 // Lead capture opts out of API-key auth at the gateway, then fails closed in the
